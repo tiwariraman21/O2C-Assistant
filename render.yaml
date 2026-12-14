@@ -1,0 +1,22 @@
+# Render Blueprint: New > Blueprint > pick this repository.
+services:
+  - type: web
+    name: eaton-o2c-agent-demo
+    runtime: python
+    plan: free
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: LLM_PROVIDER
+        value: groq
+      - key: GROQ_MODEL
+        value: llama-3.3-70b-versatile
+      - key: GROQ_API_KEY
+        sync: false        # Render asks for the value; it is never stored in the repository
+      - key: DEMO_USER
+        value: demo
+      - key: DEMO_PASSWORD
+        sync: false        # shared password for the hosted demo
