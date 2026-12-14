@@ -39,6 +39,8 @@ export LLM_PROVIDER=azure AZURE_OPENAI_ENDPOINT=https://<resource>.openai.azure.
        AZURE_OPENAI_API_KEY=... AZURE_OPENAI_DEPLOYMENT=... AZURE_OPENAI_API_VERSION=...
 ```
 
+Locally you can instead copy `.env.example` to `.env` and fill in the key; the server reads that file at start-up. If `LLM_PROVIDER` is left empty, the provider is picked from whichever key is present. To check the key, open Platform > Administration > Connections and press **Test LLM connection**: it shows the provider's real response.
+
 The model must support function/tool calling. In LLM mode:
 
 1. A deterministic guard refuses write requests and prompt-injection phrases before the model is called.
@@ -76,7 +78,7 @@ because the SQLite file is not on a persistent disk.
 | `backend/app/data.py` | Synthetic data generator (12 customers, ~80 invoices, 14 receipts, 56 sales orders). |
 | `backend/app/store.py` | Audit log, email drafts, review decisions, rule values (SQLite). |
 | `backend/app/main.py` | FastAPI routes, demo role check, serves the UI. |
-| `backend/tests/test_o2c.py` | 40 tests: rules recomputed independently, API, permissions, routing, guard, LLM stub. Run `pytest -q` in `backend/`. |
+| `backend/tests/test_o2c.py` | 43 tests: rules recomputed independently, API, permissions, routing, guard, LLM stub. Run `pytest -q` in `backend/`. |
 | `frontend/index.html` | Single-file UI. Uses the backend when served by it, otherwise runs standalone. |
 
 ## Main endpoints

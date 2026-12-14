@@ -214,7 +214,7 @@ def test_llm_failure_falls_back_to_rules(monkeypatch):
 
     monkeypatch.setattr(llm, "chat", boom)
     r = c.post("/api/v1/o2c/chat", json={"message": "Which sales orders are blocked?"}).json()
-    assert r["tool"] == "get_blocked_sales_orders" and r["mode"] == "mock" and "could not be reached" in r["guard"]
+    assert r["tool"] == "get_blocked_sales_orders" and r["mode"] == "mock" and "connection refused" in r["guard"]
 
 
 def test_guard_runs_before_the_model(monkeypatch):
@@ -249,3 +249,32 @@ def test_groq_provider_builds_the_right_request(monkeypatch):
     assert llm.chat([{"role": "user", "content": "hi"}], [])["content"] == "ok"
     assert seen["url"] == "https://api.groq.com/openai/v1/chat/completions"
     assert seen["headers"]["Authorization"] == "Bearer gsk_test" and seen["json"]["model"] == "llama-3.3-70b-versatile"
+
+
+def test_provider_is_auto_detected_from_the_key(monkeypatch):
+    monkeypatch.delenv("LLM_PROVIDER", raising=False)
+    assert llm.provider() == "mock"
+    monkeypatch.setenv("GROQ_API_KEY", '  "gsk_abc"  ')
+    assert llm.provider() == "groq" and llm._env("GROQ_API_KEY") == "gsk_abc"
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    assert llm.provider() == "mock" and "LLM_PROVIDER=mock" in llm.info()["hint"]
+
+
+def test_rule_mode_says_why_free_form_questions_fail():
+    r = c.post("/api/v1/o2c/chat", json={"message": "How healthy is our receivables book?"}).json()
+    assert "rule mode" in r["text"]
+
+
+def test_llm_test_reports_the_real_error(monkeypatch):
+    import httpx
+    monkeypatch.setenv("LLM_PROVIDER", "groq")
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_bad")
+
+    def post(url, json, headers, timeout):
+        req = httpx.Request("POST", url)
+        return httpx.Response(401, text='{"error":{"message":"Invalid API Key"}}', request=req)
+
+    monkeypatch.setattr(httpx, "post", post)
+    r = c.post("/api/v1/llm/test").json()
+    assert r["ok"] is False and "401" in r["detail"] and "Invalid API Key" in r["detail"]
+    assert c.post("/api/v1/llm/test").status_code == 200

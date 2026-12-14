@@ -109,14 +109,16 @@ def run_chat(E: Engine, store, agent: str, message: str, selected: str | None, r
     except llm.LLMError as e:
         store.log(role, agent, "llm_call", {"provider": llm.provider()}, f"LLM unavailable: {e}"[:300], "ERROR")
         out = _mock(E, q, selected, ctx)
-        out["guard"] = "The language model could not be reached, so this answer was produced by the rule-based router."
+        out["guard"] = f"The language model call failed, so the rule-based router answered instead. Reason: {str(e)[:220]}"
         return out
 
 
 def _mock(E, q, selected, ctx):
     name, args = route(E, q, selected)
     if not name:
-        return dict(text=HELP, mode="mock", rows=[])
+        note = "" if llm.provider() != "mock" else (" Free-form questions need a language model: the server is in rule mode because "
+                + (llm.info()["hint"] or "no LLM API key was found in its environment.") + " See Platform > Administration > Connections.")
+        return dict(text=HELP + note, mode="mock", rows=[])
     res = _run_tool(E, name, args, ctx)
     return _result(res, name, args, "mock", [dict(name=name, input=args)])
 

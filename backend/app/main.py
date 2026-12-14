@@ -4,6 +4,23 @@ import os
 import secrets
 from pathlib import Path
 
+
+def _load_dotenv():
+    """Read KEY=VALUE lines from .env in the project root or backend folder. Real environment variables win."""
+    here = Path(__file__).resolve()
+    for f in (here.parents[2] / ".env", here.parents[1] / ".env"):
+        if f.is_file():
+            for line in f.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    v = v.split(" #")[0].strip().strip('"').strip("'")
+                    if v and not os.environ.get(k.strip()):
+                        os.environ[k.strip()] = v
+
+
+_load_dotenv()
+
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
@@ -93,6 +110,14 @@ class EventIn(BaseModel):
 @app.get("/api/v1/health")
 def health():
     return {"status": "ok", "adapter": adapter.name, "llm": llm.info(), "synthetic_data": True, "sap_write_access": False}
+
+
+@app.post("/api/v1/llm/test")
+def llm_test(x_demo_role: str | None = Header(None)):
+    r = llm.test()
+    store.log(role_of(x_demo_role), AGENTS["sys"], "llm_connection_test", {"provider": r["provider"], "model": r["model"]},
+              r["detail"][:300], "OK" if r["ok"] else "ERROR")
+    return r
 
 
 @app.get("/api/v1/o2c/state")
