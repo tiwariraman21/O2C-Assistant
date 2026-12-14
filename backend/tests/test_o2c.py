@@ -235,20 +235,17 @@ def test_groq_provider_builds_the_right_request(monkeypatch):
     import httpx
     monkeypatch.setenv("LLM_PROVIDER", "groq")
     monkeypatch.setenv("GROQ_API_KEY", "gsk_test")
+    monkeypatch.delenv("GROQ_MODEL", raising=False)
     seen = {}
-
-    class R:
-        def raise_for_status(self): pass
-        def json(self): return {"choices": [{"message": {"content": "ok"}}]}
 
     def post(url, json, headers, timeout):
         seen.update(url=url, json=json, headers=headers)
-        return R()
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]}, request=httpx.Request("POST", url))
 
     monkeypatch.setattr(httpx, "post", post)
     assert llm.chat([{"role": "user", "content": "hi"}], [])["content"] == "ok"
     assert seen["url"] == "https://api.groq.com/openai/v1/chat/completions"
-    assert seen["headers"]["Authorization"] == "Bearer gsk_test" and seen["json"]["model"] == "llama-3.3-70b-versatile"
+    assert seen["headers"]["Authorization"] == "Bearer gsk_test" and seen["json"]["model"] == "openai/gpt-oss-120b"
 
 
 def test_provider_is_auto_detected_from_the_key(monkeypatch):
@@ -278,3 +275,22 @@ def test_llm_test_reports_the_real_error(monkeypatch):
     r = c.post("/api/v1/llm/test").json()
     assert r["ok"] is False and "401" in r["detail"] and "Invalid API Key" in r["detail"]
     assert c.post("/api/v1/llm/test").status_code == 200
+
+
+def test_groq_falls_back_when_the_model_is_retired(monkeypatch):
+    import httpx
+    monkeypatch.setenv("LLM_PROVIDER", "groq")
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_test")
+    monkeypatch.setenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+    calls = []
+
+    def post(url, json, headers, timeout):
+        calls.append(json["model"])
+        req = httpx.Request("POST", url)
+        if json["model"].startswith("llama"):
+            return httpx.Response(404, text='{"error":{"message":"The model does not exist","code":"model_not_found"}}', request=req)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]}, request=req)
+
+    monkeypatch.setattr(httpx, "post", post)
+    assert llm.chat([{"role": "user", "content": "hi"}], [])["content"] == "ok"
+    assert calls == ["llama-3.3-70b-versatile", "openai/gpt-oss-120b"] and llm.model() == "openai/gpt-oss-120b"
